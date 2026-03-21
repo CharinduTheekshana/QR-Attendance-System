@@ -76,7 +76,7 @@
             const resultBox = document.getElementById('scan-result');
             const cameraToggleBtn = document.getElementById('camera-toggle');
             const qrScanner = new Html5Qrcode('reader');
-            const fetchUrl = "{{ route('attendance.confirm') }}";
+            const fetchUrl = "{{ route('attendance.confirm', absolute: false) }}";
             const csrfMeta = document.querySelector('meta[name="csrf-token"]');
             const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
             
@@ -174,11 +174,13 @@
                 fetch(fetchUrl, {
                     method: 'POST',
                     headers: {
+                        'Accept': 'application/json',
                         'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
                         'X-CSRF-TOKEN': csrfToken,
                     },
                     credentials: 'same-origin',
-                    body: JSON.stringify({ payload: decodedText }),
+                    body: JSON.stringify({ payload: decodedText.trim() }),
                 })
                     .then(async response => {
                         const data = await response.json().catch(() => ({ 

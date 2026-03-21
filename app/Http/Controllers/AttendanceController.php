@@ -20,14 +20,27 @@ class AttendanceController extends Controller
 
     public function confirm(Request $request): JsonResponse
     {
-        $data = $request->validate([
-            'payload' => ['required', 'url'],
-        ]);
+        $payload = trim((string) $request->input('payload', ''));
+        if ($payload === '') {
+            return response()->json([
+                'status' => 'error',
+                'success' => false,
+                'message' => 'Missing QR payload.',
+            ], 422);
+        }
 
-        $payload = $data['payload'];
+        if (! str_starts_with($payload, '/')
+            && ! str_starts_with($payload, 'http://')
+            && ! str_starts_with($payload, 'https://')) {
+            return response()->json([
+                'status' => 'error',
+                'success' => false,
+                'message' => 'Invalid QR payload format.',
+            ], 422);
+        }
 
         $tempRequest = Request::create($payload, 'GET');
-        if (! URL::hasValidSignature($tempRequest)) {
+        if (! URL::hasValidSignature($tempRequest, absolute: false)) {
             return response()->json([
                 'status' => 'error',
                 'success' => false,

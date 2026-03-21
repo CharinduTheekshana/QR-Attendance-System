@@ -139,7 +139,8 @@ class LectureController extends Controller
         return URL::temporarySignedRoute(
             'attendance.confirm',
             $expiry,
-            ['lecture' => $lecture->id]
+            ['lecture' => $lecture->id],
+            absolute: false
         );
     }
 }
