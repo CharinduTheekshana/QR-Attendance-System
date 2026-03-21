@@ -54,6 +54,16 @@
                             <div id="reader" class="aspect-square w-full rounded-2xl bg-slate-900/80"></div>
                         </div>
                         <div id="scan-result" class="w-full max-w-sm text-sm"></div>
+                        <div class="flex gap-3 mt-3 w-full max-w-sm justify-center">
+                            <button onclick="restartScanner('environment')"
+                                class="px-4 py-2 rounded-xl bg-white/10 text-white text-sm hover:bg-white/20">
+                                📷 Back Camera
+                            </button>
+                            <button onclick="restartScanner('user')"
+                                class="px-4 py-2 rounded-xl bg-white/10 text-white text-sm hover:bg-white/20">
+                                🤳 Front Camera
+                            </button>
+                        </div>
                     </div>
                 </div>
             </section>
@@ -85,20 +95,19 @@
                 return `<div class="mt-2 rounded-2xl px-4 py-3 font-medium shadow-lg backdrop-blur-sm ${palette[variant]}">${text}</div>`;
             };
 
-            function restartScanner() {
-                Html5Qrcode.getCameras()
-                    .then(devices => {
-                        if (!devices.length) {
-                            resultBox.innerHTML = renderMessage('error', messages.noCamera);
-                            return;
-                        }
+            let currentFacingMode = 'environment';
 
-                        const cameraId = devices[0].id;
-                        qrScanner.start(cameraId, { fps: 10, qrbox: 250 }, onScanSuccess);
-                    })
-                    .catch(() => {
+            function restartScanner(facingMode = currentFacingMode) {
+                currentFacingMode = facingMode;
+                qrScanner.stop().catch(() => {}).finally(() => {
+                    qrScanner.start(
+                        { facingMode: facingMode },
+                        { fps: 10, qrbox: 250 },
+                        onScanSuccess
+                    ).catch(() => {
                         resultBox.innerHTML = renderMessage('error', messages.permissionDenied);
                     });
+                });
             }
 
             function onScanSuccess(decodedText) {
