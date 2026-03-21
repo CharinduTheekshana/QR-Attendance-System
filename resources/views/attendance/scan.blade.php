@@ -50,20 +50,20 @@
                     </div>
 
                     <div class="flex flex-col items-center gap-5">
-                        <div class="w-full max-w-sm rounded-3xl border border-white/10 bg-slate-950/40 p-5 shadow-inner">
+                        <div class="w-full max-w-sm rounded-3xl border border-white/10 bg-slate-950/40 p-5 shadow-inner relative">
+                            <button 
+                                id="camera-toggle" 
+                                type="button"
+                                title="Switch Camera"
+                                class="absolute right-8 top-8 z-10 inline-flex items-center justify-center rounded-full bg-white/10 p-2.5 text-white transition-all hover:bg-white/20 active:scale-95"
+                                aria-label="Switch camera">
+                                <svg class="h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 9V7.5a1.5 1.5 0 011.5-1.5h4a1.5 1.5 0 011.5 1.5V9M3 11.5a1.5 1.5 0 011.5-1.5h15a1.5 1.5 0 011.5 1.5v6a1.5 1.5 0 01-1.5 1.5h-15a1.5 1.5 0 01-1.5-1.5v-6z" />
+                                </svg>
+                            </button>
                             <div id="reader" class="aspect-square w-full rounded-2xl bg-slate-900/80"></div>
                         </div>
                         <div id="scan-result" class="w-full max-w-sm text-sm"></div>
-                        <div class="flex gap-3 mt-3 w-full max-w-sm justify-center">
-                            <button onclick="restartScanner('environment')"
-                                class="px-4 py-2 rounded-xl bg-white/10 text-white text-sm hover:bg-white/20">
-                                📷 Back Camera
-                            </button>
-                            <button onclick="restartScanner('user')"
-                                class="px-4 py-2 rounded-xl bg-white/10 text-white text-sm hover:bg-white/20">
-                                🤳 Front Camera
-                            </button>
-                        </div>
                     </div>
                 </div>
             </section>
@@ -74,15 +74,24 @@
         <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
         <script>
             const resultBox = document.getElementById('scan-result');
+            const cameraToggleBtn = document.getElementById('camera-toggle');
             const qrScanner = new Html5Qrcode('reader');
             const fetchUrl = "{{ route('attendance.confirm') }}";
             const csrfMeta = document.querySelector('meta[name="csrf-token"]');
             const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
+            
+            let currentCameraIndex = 0;
+            let availableCameras = [];
+            let isScanning = false;
+            let hasSubmittedQR = false;
+            
             const messages = {
                 noCamera: "{{ __('No camera found.') }}",
                 permissionDenied: "{{ __('Camera permission denied.') }}",
                 processing: "{{ __('Processing attendance...') }}",
                 failure: "{{ __('Could not record attendance. Try again.') }}",
+                success: "{{ __('Attendance recorded successfully!') }}",
+                switchingCamera: "{{ __('Switching camera...') }}",
             };
 
             const renderMessage = (variant, text) => {
@@ -95,23 +104,71 @@
                 return `<div class="mt-2 rounded-2xl px-4 py-3 font-medium shadow-lg backdrop-blur-sm ${palette[variant]}">${text}</div>`;
             };
 
-            let currentFacingMode = 'environment';
+            function switchCamera() {
+                if (!availableCameras.length) {
+                    resultBox.innerHTML = renderMessage('error', messages.noCamera);
+                    return;
+                }
 
-            function restartScanner(facingMode = currentFacingMode) {
-                currentFacingMode = facingMode;
-                qrScanner.stop().catch(() => {}).finally(() => {
-                    qrScanner.start(
-                        { facingMode: facingMode },
-                        { fps: 10, qrbox: 250 },
-                        onScanSuccess
-                    ).catch(() => {
-                        resultBox.innerHTML = renderMessage('error', messages.permissionDenied);
-                    });
+                currentCameraIndex = (currentCameraIndex + 1) % availableCameras.length;
+                resultBox.innerHTML = renderMessage('info', messages.switchingCamera);
+                qrScanner.stop().then(() => {
+                    setTimeout(startScanner, 500);
+                }).catch(() => {
+                    startScanner();
                 });
             }
 
+            function startScanner() {
+                if (!availableCameras.length) {
+                    resultBox.innerHTML = renderMessage('error', messages.noCamera);
+                    return;
+                }
+
+                const cameraId = availableCameras[currentCameraIndex].id;
+                
+                qrScanner.start(cameraId, { fps: 15, qrbox: 250 }, onScanSuccess, () => {})
+                    .then(() => {
+                        isScanning = true;
+                        resultBox.innerHTML = '';
+                    })
+                    .catch(() => {
+                        resultBox.innerHTML = renderMessage('error', messages.permissionDenied);
+                    });
+            }
+
+            function restartScanner() {
+                hasSubmittedQR = false;
+                Html5Qrcode.getCameras()
+                    .then(devices => {
+                        if (!devices.length) {
+                            resultBox.innerHTML = renderMessage('error', messages.noCamera);
+                            return;
+                        }
+
+                        availableCameras = devices;
+                        
+                        // Update toggle button visibility
+                        cameraToggleBtn.style.display = availableCameras.length > 1 ? 'flex' : 'none';
+                        
+                        startScanner();
+                    })
+                    .catch(() => {
+                        resultBox.innerHTML = renderMessage('error', messages.permissionDenied);
+                    });
+            }
+
             function onScanSuccess(decodedText) {
-                qrScanner.stop();
+                // Prevent duplicate submissions
+                if (hasSubmittedQR) return;
+                
+                hasSubmittedQR = true;
+                isScanning = false;
+                
+                if (qrScanner) {
+                    qrScanner.pause(true);
+                }
+
                 resultBox.innerHTML = renderMessage('info', messages.processing);
 
                 fetch(fetchUrl, {
@@ -124,22 +181,38 @@
                     body: JSON.stringify({ payload: decodedText }),
                 })
                     .then(async response => {
-                        const data = await response.json().catch(() => ({ message: messages.failure }));
+                        const data = await response.json().catch(() => ({ 
+                            message: messages.failure,
+                            success: false 
+                        }));
 
-                        if (! response.ok) {
+                        if (response.ok && data.success !== false) {
+                            resultBox.innerHTML = renderMessage('success', data.message || messages.success);
+                            
+                            // Wait longer on success before restarting
+                            setTimeout(() => {
+                                hasSubmittedQR = false;
+                                startScanner();
+                            }, 8000);
+                        } else {
                             throw new Error(data.message || messages.failure);
                         }
-
-                        resultBox.innerHTML = renderMessage('success', data.message);
                     })
                     .catch(error => {
                         resultBox.innerHTML = renderMessage('error', error.message || messages.failure);
-                    })
-                    .finally(() => {
-                        setTimeout(() => restartScanner(), 6000);
+                        
+                        // Retry faster on failure
+                        setTimeout(() => {
+                            hasSubmittedQR = false;
+                            startScanner();
+                        }, 4000);
                     });
             }
 
+            // Event listeners
+            cameraToggleBtn.addEventListener('click', switchCamera);
+
+            // Initialize
             restartScanner();
         </script>
     @endpush

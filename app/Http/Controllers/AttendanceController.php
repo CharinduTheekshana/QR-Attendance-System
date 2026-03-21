@@ -30,6 +30,7 @@ class AttendanceController extends Controller
         if (! URL::hasValidSignature($tempRequest)) {
             return response()->json([
                 'status' => 'error',
+                'success' => false,
                 'message' => 'Expired or invalid QR code.',
             ], 403);
         }
@@ -38,6 +39,7 @@ class AttendanceController extends Controller
         if (! $lectureId) {
             return response()->json([
                 'status' => 'error',
+                'success' => false,
                 'message' => 'Missing lecture data.',
             ], 422);
         }
@@ -48,6 +50,7 @@ class AttendanceController extends Controller
         if (! $student) {
             return response()->json([
                 'status' => 'error',
+                'success' => false,
                 'message' => 'Student profile not found.',
             ], 403);
         }
@@ -60,6 +63,7 @@ class AttendanceController extends Controller
         if ($now->lt($start) || $now->gt($end)) {
             return response()->json([
                 'status' => 'error',
+                'success' => false,
                 'message' => 'Outside lecture time window.',
             ], 403);
         }
@@ -76,7 +80,8 @@ class AttendanceController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'message' => $attendance->wasRecentlyCreated ? 'Attendance recorded.' : 'Attendance already recorded.',
-        ]);
+            'success' => true,
+            'message' => $attendance->wasRecentlyCreated ? 'Attendance recorded successfully!' : 'Attendance already recorded for this lecture.',
+        ], 200);
     }
 }
