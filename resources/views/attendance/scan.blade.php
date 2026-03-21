@@ -183,10 +183,19 @@
                     body: JSON.stringify({ payload: decodedText.trim() }),
                 })
                     .then(async response => {
-                        const data = await response.json().catch(() => ({ 
-                            message: messages.failure,
-                            success: false 
-                        }));
+                        const text = await response.text();
+                        let data = { message: messages.failure, success: false };
+
+                        try {
+                            data = JSON.parse(text);
+                        } catch (_) {
+                            if (response.status === 419) {
+                                data = {
+                                    message: 'Session expired. Refresh the page and scan again.',
+                                    success: false,
+                                };
+                            }
+                        }
 
                         if (response.ok && data.success !== false) {
                             resultBox.innerHTML = renderMessage('success', data.message || messages.success);

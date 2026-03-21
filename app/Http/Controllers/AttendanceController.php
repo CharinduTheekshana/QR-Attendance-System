@@ -29,18 +29,55 @@ class AttendanceController extends Controller
             ], 422);
         }
 
-        if (! str_starts_with($payload, '/')
-            && ! str_starts_with($payload, 'http://')
-            && ! str_starts_with($payload, 'https://')) {
-            return response()->json([
-                'status' => 'error',
-                'success' => false,
-                'message' => 'Invalid QR payload format.',
-            ], 422);
+        // Some mobile scanners (notably on iOS) may inject line breaks/spaces.
+        $payload = preg_replace('/\s+/', '', $payload) ?? $payload;
+
+        $payload = html_entity_decode($payload, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        $candidates = [$payload];
+
+        if (preg_match('#^https?://#i', $payload) === 1) {
+            $parts = parse_url($payload);
+            $path = $parts['path'] ?? null;
+            $query = $parts['query'] ?? null;
+
+            if ($path) {
+                $candidates[] = $path . ($query ? ('?' . $query) : '');
+            }
         }
 
-        $tempRequest = Request::create($payload, 'GET');
-        if (! URL::hasValidSignature($tempRequest, absolute: false)) {
+        if (! str_starts_with($payload, '/') && str_contains($payload, '/attendance/confirm')) {
+            $pathStart = strpos($payload, '/attendance/confirm');
+            if ($pathStart !== false) {
+                $candidates[] = substr($payload, $pathStart);
+            }
+        }
+
+        if (str_starts_with($payload, 'attendance/confirm')) {
+            $candidates[] = '/' . $payload;
+        }
+
+        if (preg_match('#^[a-z0-9.-]+(?::\d+)?/#i', $payload) === 1) {
+            $candidates[] = 'http://' . $payload;
+        }
+
+        $candidatePayloads = array_values(array_filter(array_unique($candidates), static function ($value) {
+            return is_string($value) && $value !== '';
+        }));
+
+        $tempRequest = null;
+
+        foreach ($candidatePayloads as $candidatePayload) {
+            $candidateRequest = Request::create($candidatePayload, 'GET');
+
+            if (URL::hasValidSignature($candidateRequest, absolute: false)
+                || URL::hasValidSignature($candidateRequest, absolute: true)) {
+                $tempRequest = $candidateRequest;
+                break;
+            }
+        }
+
+        if (! $tempRequest) {
             return response()->json([
                 'status' => 'error',
                 'success' => false,
