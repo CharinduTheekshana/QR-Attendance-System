@@ -8,7 +8,6 @@ use BaconQrCode\Exception\RuntimeException as BaconRuntimeException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
@@ -133,14 +132,13 @@ class LectureController extends Controller
     protected function generateSignedAttendanceUrl(Lecture $lecture): string
     {
         $expiryMinutes = (int) config('app.qr_signature_expire_minutes', 15);
-        $expiry = now()->addMinutes($expiryMinutes);
+        $expires = now()->addMinutes($expiryMinutes)->timestamp;
+        $lectureId = (string) $lecture->id;
+        $token = hash_hmac('sha256', $lectureId . '|' . $expires, (string) config('app.key'));
 
-        // Signed route ensures payload cannot be modified by students.
-        return URL::temporarySignedRoute(
-            'attendance.confirm',
-            $expiry,
-            ['lecture' => $lecture->id],
-            absolute: false
-        );
+        return route('attendance.confirm', absolute: false)
+            . '?lecture=' . urlencode($lectureId)
+            . '&expires=' . urlencode((string) $expires)
+            . '&token=' . urlencode($token);
     }
 }

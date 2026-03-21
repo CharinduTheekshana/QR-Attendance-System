@@ -77,6 +77,30 @@ class AttendanceController extends Controller
             }
         }
 
+        // Fallback validation for tokenized QR payloads (more robust across mobile scanners).
+        if (! $tempRequest) {
+            foreach ($candidatePayloads as $candidatePayload) {
+                $candidateRequest = Request::create($candidatePayload, 'GET');
+                $lectureId = (string) $candidateRequest->query('lecture', '');
+                $expires = (int) $candidateRequest->query('expires', 0);
+                $token = (string) $candidateRequest->query('token', '');
+
+                if ($lectureId === '' || $expires <= 0 || $token === '') {
+                    continue;
+                }
+
+                if (now()->timestamp > $expires) {
+                    continue;
+                }
+
+                $expectedToken = hash_hmac('sha256', $lectureId . '|' . $expires, (string) config('app.key'));
+                if (hash_equals($expectedToken, $token)) {
+                    $tempRequest = $candidateRequest;
+                    break;
+                }
+            }
+        }
+
         if (! $tempRequest) {
             return response()->json([
                 'status' => 'error',
